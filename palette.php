@@ -220,6 +220,9 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
   window.__aqsInitialized = true;
 
   const ITEMS = <?= $aqsJson ?: '[]' ?>;
+  const CURRENT_MODULE = <?= json_encode((string) ($current_module ?? '')) ?>;
+  const ADMIN_BASE = <?= json_encode(AWB) ?>;
+  const AQS_AUTO_TARGET = <?= json_encode((string) ($aqsAutoTarget ?? '')) ?>;
   const RECENT_KEY = 'slims_aqs_recent_v1';
 
   const trigger = document.getElementById('aqs-trigger');
@@ -351,6 +354,29 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
     });
   }
 
+  function highlightSidebarItem(targetUrl) {
+    if (!targetUrl || typeof jQuery === 'undefined') return;
+    const links = jQuery('#sidepan a.subMenuItem');
+    if (!links.length) return;
+
+    let matched = null;
+    links.each(function () {
+      const href = jQuery(this).attr('href') || '';
+      if (href === targetUrl) {
+        matched = jQuery(this);
+        return false;
+      }
+    });
+
+    if (matched) {
+      links.removeClass('curModuleLink');
+      matched.addClass('curModuleLink');
+      if (matched[0] && matched[0].scrollIntoView) {
+        matched[0].scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
   function navigateTo(item) {
     if (!item || !item.url) return;
     saveRecent(item.url);
@@ -360,10 +386,32 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
       window.open(item.url, '_blank', 'noopener,noreferrer');
       return;
     }
+
+    // Cross-module jump: reload admin shell with ?mod=<modPath> so navbar & sidebar switch cleanly
+    if (item.ajax && item.modPath && item.modPath !== CURRENT_MODULE) {
+      window.location.href = ADMIN_BASE + 'index.php?mod=' + encodeURIComponent(item.modPath) + '&aqs_target=' + encodeURIComponent(item.url);
+      return;
+    }
+
     if (item.ajax && typeof jQuery !== 'undefined' && jQuery('#mainContent').length && typeof jQuery('#mainContent').simbioAJAX === 'function') {
+      highlightSidebarItem(item.url);
       jQuery('#mainContent').simbioAJAX(item.url, { method: 'get' });
     } else {
       window.location.href = item.url;
+    }
+  }
+
+  // Highlight active sidebar item after cross-module Quick Search jump & clean URL
+  if (AQS_AUTO_TARGET) {
+    if (typeof jQuery !== 'undefined') {
+      jQuery(document).ready(function () {
+        highlightSidebarItem(AQS_AUTO_TARGET);
+      });
+    }
+    if (window.history && window.history.replaceState) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete('aqs_target');
+      window.history.replaceState({}, document.title, cleanUrl.toString());
     }
   }
 

@@ -42,6 +42,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
         $items[] = [
             'title'       => __('Dashboard'),
             'module'      => __('Home'),
+            'modPath'     => '',
             'group'       => __('Navigation'),
             'description' => __('Admin Dashboard Overview'),
             'url'         => AWB . 'index.php',
@@ -51,6 +52,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
         $items[] = [
             'title'       => __('View Public OPAC'),
             'module'      => __('OPAC'),
+            'modPath'     => '',
             'group'       => __('Navigation'),
             'description' => __('Open public library catalog in a new tab'),
             'url'         => SWB . 'index.php',
@@ -126,6 +128,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
                     $items[] = [
                         'title'       => $title,
                         'module'      => $modLabel,
+                        'modPath'     => $modPath,
                         'group'       => $currentGroup,
                         'description' => $desc,
                         'url'         => $url,
@@ -155,6 +158,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
                         $items[] = [
                             'title'       => $title,
                             'module'      => $modLabel,
+                            'modPath'     => $modPath,
                             'group'       => __('Plugins'),
                             'description' => $desc,
                             'url'         => $url,
