@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lang.php';
 /**
  * Admin Quick Search — Dynamic Menu & Settings Indexer
  */
@@ -40,21 +41,21 @@ if (!function_exists('aqs_collect_admin_menus')) {
 
         // Core quick shortcuts
         $items[] = [
-            'title'       => __('Dashboard'),
-            'module'      => __('Home'),
+            'title'       => aqst('Dashboard'),
+            'module'      => aqst('Home'),
             'modPath'     => '',
-            'group'       => __('Navigation'),
-            'description' => __('Admin Dashboard Overview'),
+            'group'       => aqst('Navigation'),
+            'description' => aqst('Admin Dashboard Overview'),
             'url'         => AWB . 'index.php',
             'keywords'    => 'dashboard home overview stats',
             'ajax'        => false,
         ];
         $items[] = [
-            'title'       => __('View Public OPAC'),
-            'module'      => __('OPAC'),
+            'title'       => aqst('View Public OPAC'),
+            'module'      => aqst('OPAC'),
             'modPath'     => '',
-            'group'       => __('Navigation'),
-            'description' => __('Open public library catalog in a new tab'),
+            'group'       => aqst('Navigation'),
+            'description' => aqst('Open public library catalog in a new tab'),
             'url'         => SWB . 'index.php',
             'keywords'    => 'opac public frontend website homepage',
             'ajax'        => false,
@@ -78,7 +79,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
 
         foreach ($modules as $mod) {
             $modPath = trim((string) ($mod['module_path'] ?? ''));
-            $modLabel = __(ucwords(str_replace('_', ' ', (string) ($mod['module_name'] ?? $modPath))));
+            $modLabel = aqst(ucwords(str_replace('_', ' ', (string) ($mod['module_name'] ?? $modPath))));
 
             if ($modPath === '' || !utility::havePrivilege($modPath, 'r')) {
                 continue;
@@ -148,7 +149,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
                         }
                         $title = trim(strip_tags((string) ($pmenu[0] ?? '')));
                         $url = trim((string) ($pmenu[1] ?? ''));
-                        $desc = trim(strip_tags((string) ($pmenu[2] ?? __('Plugin Menu'))));
+                        $desc = trim(strip_tags((string) ($pmenu[2] ?? aqst('Plugin Menu'))));
 
                         if ($title === '' || $url === '' || isset($seenUrls[$url])) {
                             continue;
@@ -159,7 +160,7 @@ if (!function_exists('aqs_collect_admin_menus')) {
                             'title'       => $title,
                             'module'      => $modLabel,
                             'modPath'     => $modPath,
-                            'group'       => __('Plugins'),
+                            'group'       => aqst('Plugins'),
                             'description' => $desc,
                             'url'         => $url,
                             'keywords'    => 'plugin',

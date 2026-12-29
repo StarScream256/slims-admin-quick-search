@@ -1,16 +1,23 @@
 # Admin Quick Search (`Ctrl+K`) — SLiMS 9.8 Plugin
 
-A lightweight Command Palette for the **SLiMS 9.8 Admin Dashboard** that lets librarians search and jump to any Admin module, submenu, or setting in seconds—without hunting through menus.
+A lightweight Command Palette for the **SLiMS 9.8 Admin Dashboard** that lets librarians search and jump to any Admin module, submenu, setting, or individual record in seconds—without hunting through menus.
 
 ---
 
 ## Features
 
 - **Instant Keyboard Shortcut:** Press `Ctrl+K` (Windows/Linux) or `Cmd+K` (macOS) anywhere in the Admin dashboard.
-- **Dynamic Menu Indexing:** Automatically indexes every active module, submenu, and enabled plugin menu that the logged-in user has permission to access.
-- **Keyword Aliases & Recent Jumps:** Search by menu title, module name, or common aliases (e.g., *theme*, *holiday*, *backup*, *plugins*) and see recent jumps stored in `localStorage`.
-- **Full Navbar & Sidebar Sync:** Jumping across modules automatically selects the target module in the top navbar and highlights the matching submenu item in the sidebar.
-- **Zero Core Edits:** Uses SLiMS's native `Plugins::ADMIN_AFTER_CONTENT_LOADED` hook with zero external dependencies.
+- **Dynamic Menu Indexing:** Automatically indexes every active module, submenu, and enabled plugin menu that the logged-in user has permission to access, with keyword aliases and recent jumps.
+- **Prefix-Based Live Record Search:** Jump straight into a record's **Edit** form (even across modules) using clickable prefix chips or by typing:
+  - `bib:` — Bibliography (Title, ISBN/ISSN, Call Number)
+  - `item:` — Item Copies (Barcode / Item Code, Call Number, Book Title)
+  - `member:` — Members (Member ID, Name, Email)
+  - `content:` — Content & News (Title, Path)
+  - `user:` — Librarians & System Users (Name, Username, Email)
+  *(Typing just a prefix like `bib:` immediately lists the latest 8 records.)*
+- **Permission-Aware & Stock-Schema Safe:** Enforces SLiMS's per-module `utility::havePrivilege()` checks and uses standard `LIKE` queries (no custom DB tables or `FULLTEXT` indexes required).
+- **Works Across All Admin Themes:** Compatible with `default`, `nightmode`, `akasia`, and `akasia-dz`, with automatic navbar and sidebar (`curModuleLink`) syncing.
+- **Self-Contained 14-Language Support:** Bundled translation dictionaries in `lang/` for all SLiMS locales with zero core `.po`/`.mo` edits.
 
 ---
 
@@ -30,9 +37,12 @@ A lightweight Command Palette for the **SLiMS 9.8 Admin Dashboard** that lets li
 
 ```text
 admin_quick_search/
-├── admin_quick_search.plugin.php   # Plugin entry point & hook registration
+├── admin_quick_search.plugin.php   # Plugin entry point, hooks & cross-module routing
 ├── indexer.php                     # Dynamic Admin menu & permission indexer
-├── palette.php                     # Command Palette UI, keyboard nav & module sync
+├── search.php                      # Authenticated AJAX prefix record search endpoint
+├── palette.php                     # Command Palette UI, prefix chips & keyboard nav
+├── lang.php                        # Locale detection & aqst() translation helper
+├── lang/                           # 13 non-English SLiMS locale dictionaries
 └── README.md
 ```
 

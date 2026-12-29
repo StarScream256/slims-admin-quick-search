@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/lang.php';
 /**
  * Admin Quick Search — Command Palette UI & Keyboard Navigation
  */
@@ -163,6 +164,37 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
   color: #737373;
 }
 
+#aqs-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  background: #fafafa;
+  font-size: 11px;
+  color: #737373;
+}
+.aqs-scope-chip {
+  appearance: none;
+  border: 1px solid #e5e5e5;
+  background: #ffffff;
+  color: #404040;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 120ms, color 120ms, background 120ms;
+}
+.aqs-scope-chip:hover,
+.aqs-scope-chip.aqs-chip-active {
+  border-color: #b91c1c;
+  background: #fef2f2;
+  color: #b91c1c;
+}
+
 #aqs-footer {
   display: flex;
   align-items: center;
@@ -187,7 +219,7 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
   <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
     <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m1.85-5.15a7 7 0 11-14 0 7 7 0 0114 0z"/>
   </svg>
-  <span><?= __('Quick Search') ?></span>
+  <span><?= aqst('Quick Search') ?></span>
   <kbd id="aqs-shortcut-hint">Ctrl K</kbd>
 </button>
 
@@ -202,13 +234,26 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
         id="aqs-input"
         autocomplete="off"
         spellcheck="false"
-        placeholder="<?= htmlspecialchars(__('Jump to menu, setting, or module (e.g. Theme, Location, Backup)...')) ?>"
+        placeholder="<?= htmlspecialchars(aqst('Jump to menu or search records (e.g. Theme, bib:, member:, content:)...')) ?>"
       >
       <button type="button" id="aqs-esc">ESC</button>
     </div>
+    <?php if (!empty($quickSearchScopes)): ?>
+      <div id="aqs-scopes">
+        <span><?= aqst('Search records:') ?></span>
+        <?php foreach ($quickSearchScopes as $sc): ?>
+          <button
+            type="button"
+            class="aqs-scope-chip"
+            data-prefix="<?= htmlspecialchars($sc['prefix']) ?>"
+            title="<?= htmlspecialchars($sc['label']) ?>"
+          ><?= htmlspecialchars($sc['prefix']) ?>:</button>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
     <div id="aqs-results"></div>
     <div id="aqs-footer">
-      <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> <?= __('Navigate') ?> &middot; <kbd>Enter</kbd> <?= __('Open') ?></span>
+      <span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> <?= aqst('Navigate') ?> &middot; <kbd>Enter</kbd> <?= aqst('Open') ?></span>
       <span id="aqs-count"></span>
     </div>
   </div>
@@ -223,17 +268,30 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
   const CURRENT_MODULE = <?= json_encode((string) ($current_module ?? '')) ?>;
   const ADMIN_BASE = <?= json_encode(AWB) ?>;
   const AQS_AUTO_TARGET = <?= json_encode((string) ($aqsAutoTarget ?? '')) ?>;
+  const AQS_AUTO_ITEM = <?= json_encode((string) ($aqsAutoItem ?? '')) ?>;
+  const AQS_HAS_PAGE_FOOTER = <?= json_encode(!empty($usesPageFooter)) ?>;
   const RECENT_KEY = 'slims_aqs_recent_v1';
+  const SCOPE_REGEX = /^(bib|item|member|content|user):(.*)$/i;
 
   const trigger = document.getElementById('aqs-trigger');
   const backdrop = document.getElementById('aqs-backdrop');
   const input = document.getElementById('aqs-input');
   const escBtn = document.getElementById('aqs-esc');
+  const scopesEl = document.getElementById('aqs-scopes');
   const resultsEl = document.getElementById('aqs-results');
   const countEl = document.getElementById('aqs-count');
   const hintEl = document.getElementById('aqs-shortcut-hint');
 
+  let liveTimer = null;
+  let liveSeq = 0;
+
   if (!trigger || !backdrop || !input || !resultsEl) return;
+
+  // Ensure trigger & modal live directly under <body> (protects against hidden containers like .loader in akasia)
+  if (document.body) {
+    if (trigger.parentNode !== document.body) document.body.appendChild(trigger);
+    if (backdrop.parentNode !== document.body) document.body.appendChild(backdrop);
+  }
 
   if (navigator.platform && /Mac/i.test(navigator.platform)) {
     hintEl.textContent = '⌘ K';
@@ -288,41 +346,20 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
     return score;
   }
 
-  function render(query) {
-    const q = (query || '').trim().toLowerCase();
-    let label = '';
+  function updateScopeChips(activePrefix) {
+    if (!scopesEl) return;
+    scopesEl.querySelectorAll('.aqs-scope-chip').forEach(function (btn) {
+      btn.classList.toggle('aqs-chip-active', btn.dataset.prefix === activePrefix);
+    });
+  }
 
-    if (q === '') {
-      const recentUrls = getRecentUrls();
-      const recentItems = recentUrls
-        .map(function (u) { return ITEMS.find(function (it) { return it.url === u; }); })
-        .filter(Boolean);
-
-      if (recentItems.length > 0) {
-        filtered = recentItems.concat(
-          ITEMS.filter(function (it) { return recentUrls.indexOf(it.url) === -1; }).slice(0, 12)
-        );
-        label = '<?= __('Recent & Quick Menus') ?>';
-      } else {
-        filtered = ITEMS.slice(0, 15);
-        label = '<?= __('Quick Menus') ?>';
-      }
-    } else {
-      const tokens = q.split(/\s+/).filter(Boolean);
-      filtered = ITEMS
-        .map(function (it) { return { item: it, score: scoreItem(it, tokens) }; })
-        .filter(function (x) { return x.score >= 0; })
-        .sort(function (a, b) { return b.score - a.score; })
-        .slice(0, 20)
-        .map(function (x) { return x.item; });
-      label = filtered.length ? '<?= __('Matches') ?>' : '';
-    }
-
+  function renderItemsList(items, label, totalText, emptyText) {
+    filtered = items;
     activeIndex = 0;
-    countEl.textContent = filtered.length + ' / ' + ITEMS.length;
+    countEl.textContent = totalText;
 
     if (!filtered.length) {
-      resultsEl.innerHTML = '<div class="aqs-empty"><?= __('No matching menu or setting found.') ?></div>';
+      resultsEl.innerHTML = '<div class="aqs-empty">' + escapeHtml(emptyText) + '</div>';
       return;
     }
 
@@ -340,6 +377,89 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
     });
 
     resultsEl.innerHTML = html;
+  }
+
+  function runLiveSearch(scope, term) {
+    const seq = ++liveSeq;
+    clearTimeout(liveTimer);
+    resultsEl.innerHTML = '<div class="aqs-empty"><?= htmlspecialchars(aqst('Searching records...')) ?></div>';
+    countEl.textContent = scope + ':';
+
+    liveTimer = setTimeout(function () {
+      const url = ADMIN_BASE + 'index.php?aqs_search=1&scope=' + encodeURIComponent(scope) + '&q=' + encodeURIComponent(term);
+      fetch(url, { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (seq !== liveSeq) return;
+          const items = (data && Array.isArray(data.items)) ? data.items : [];
+          const sectionLabel = term
+            ? ('<?= htmlspecialchars(aqst('Records')) ?> (' + scope + ': ' + term + ')')
+            : ('<?= htmlspecialchars(aqst('Latest Records')) ?> (' + scope + ':)');
+          renderItemsList(
+            items,
+            sectionLabel,
+            items.length + ' <?= htmlspecialchars(aqst('found')) ?>',
+            (data && data.error) ? data.error : '<?= htmlspecialchars(aqst('No matching records found.')) ?>'
+          );
+        })
+        .catch(function () {
+          if (seq !== liveSeq) return;
+          renderItemsList([], '', '0', '<?= htmlspecialchars(aqst('Search request failed.')) ?>');
+        });
+    }, term ? 180 : 0);
+  }
+
+  function render(query) {
+    const raw = (query || '').trim();
+    const scopeMatch = raw.match(SCOPE_REGEX);
+    if (scopeMatch) {
+      const scope = scopeMatch[1].toLowerCase();
+      const term = (scopeMatch[2] || '').trim();
+      updateScopeChips(scope);
+      runLiveSearch(scope, term);
+      return;
+    }
+
+    clearTimeout(liveTimer);
+    liveSeq++;
+    updateScopeChips('');
+
+    const q = raw.toLowerCase();
+    let list = [];
+    let label = '';
+
+    if (q === '') {
+      const recentUrls = getRecentUrls();
+      const recentItems = recentUrls
+        .map(function (u) { return ITEMS.find(function (it) { return it.url === u; }); })
+        .filter(Boolean);
+
+      if (recentItems.length > 0) {
+        list = recentItems.concat(
+          ITEMS.filter(function (it) { return recentUrls.indexOf(it.url) === -1; }).slice(0, 12)
+        );
+        label = '<?= aqst('Recent & Quick Menus') ?>';
+      } else {
+        list = ITEMS.slice(0, 15);
+        label = '<?= aqst('Quick Menus') ?>';
+      }
+    } else {
+      const tokens = q.split(/\s+/).filter(Boolean);
+      list = ITEMS
+        .map(function (it) { return { item: it, score: scoreItem(it, tokens) }; })
+        .filter(function (x) { return x.score >= 0; })
+        .sort(function (a, b) { return b.score - a.score; })
+        .slice(0, 20)
+        .map(function (x) { return x.item; });
+      label = list.length ? '<?= aqst('Matches') ?>' : '';
+    }
+
+    renderItemsList(
+      list,
+      label,
+      list.length + ' / ' + ITEMS.length,
+      '<?= aqst('No matching menu or setting found.') ?>'
+    );
   }
 
   function updateActive(newIndex) {
@@ -379,7 +499,9 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
 
   function navigateTo(item) {
     if (!item || !item.url) return;
-    saveRecent(item.url);
+    if (!item.recordId) {
+      saveRecent(item.url);
+    }
     closePalette();
 
     if (item.newTab) {
@@ -389,28 +511,52 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
 
     // Cross-module jump: reload admin shell with ?mod=<modPath> so navbar & sidebar switch cleanly
     if (item.ajax && item.modPath && item.modPath !== CURRENT_MODULE) {
-      window.location.href = ADMIN_BASE + 'index.php?mod=' + encodeURIComponent(item.modPath) + '&aqs_target=' + encodeURIComponent(item.url);
+      let dest = ADMIN_BASE + 'index.php?mod=' + encodeURIComponent(item.modPath) + '&aqs_target=' + encodeURIComponent(item.url);
+      if (item.recordId) {
+        dest += '&aqs_item=' + encodeURIComponent(item.recordId);
+      }
+      window.location.href = dest;
       return;
     }
 
     if (item.ajax && typeof jQuery !== 'undefined' && jQuery('#mainContent').length && typeof jQuery('#mainContent').simbioAJAX === 'function') {
       highlightSidebarItem(item.url);
-      jQuery('#mainContent').simbioAJAX(item.url, { method: 'get' });
+      if (item.recordId) {
+        const postUrl = item.url + (item.url.indexOf('?') === -1 ? '?aqs=1' : '&aqs=1');
+        jQuery('#mainContent').simbioAJAX(postUrl, {
+          method: 'post',
+          addData: 'itemID=' + encodeURIComponent(item.recordId) + '&detail=true'
+        });
+      } else {
+        jQuery('#mainContent').simbioAJAX(item.url, { method: 'get' });
+      }
     } else {
       window.location.href = item.url;
     }
   }
 
-  // Highlight active sidebar item after cross-module Quick Search jump & clean URL
+  // Highlight active sidebar item (and fire record POST on themes without page_footer like akasia) & clean URL
   if (AQS_AUTO_TARGET) {
     if (typeof jQuery !== 'undefined') {
       jQuery(document).ready(function () {
         highlightSidebarItem(AQS_AUTO_TARGET);
+        if (!AQS_HAS_PAGE_FOOTER && jQuery('#mainContent').length && typeof jQuery('#mainContent').simbioAJAX === 'function') {
+          if (AQS_AUTO_ITEM) {
+            const postUrl = AQS_AUTO_TARGET + (AQS_AUTO_TARGET.indexOf('?') === -1 ? '?aqs=1' : '&aqs=1');
+            jQuery('#mainContent').simbioAJAX(postUrl, {
+              method: 'post',
+              addData: 'itemID=' + encodeURIComponent(AQS_AUTO_ITEM) + '&detail=true'
+            });
+          } else {
+            jQuery('#mainContent').simbioAJAX(AQS_AUTO_TARGET, { method: 'get' });
+          }
+        }
       });
     }
     if (window.history && window.history.replaceState) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete('aqs_target');
+      cleanUrl.searchParams.delete('aqs_item');
       window.history.replaceState({}, document.title, cleanUrl.toString());
     }
   }
@@ -435,6 +581,16 @@ $aqsJson = json_encode($quickSearchItems, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX
   input.addEventListener('input', function () {
     render(input.value);
   });
+
+  if (scopesEl) {
+    scopesEl.addEventListener('click', function (e) {
+      const chip = e.target.closest('.aqs-scope-chip');
+      if (!chip || !chip.dataset.prefix) return;
+      input.value = chip.dataset.prefix + ':';
+      input.focus();
+      render(input.value);
+    });
+  }
 
   resultsEl.addEventListener('click', function (e) {
     const row = e.target.closest('.aqs-item');
